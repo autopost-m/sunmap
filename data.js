@@ -41,7 +41,7 @@ async function loadScene(lat,lng){
  home.forEach(b=>b.home=true);
  const W={motorway:4,trunk:4,primary:3,secondary:3,tertiary:2,minor:1,service:0},roads=[];
  for(const f of t.transportation||[]){const w=W[f.pr.class];if(w&&f.pr.brunnel!='tunnel'&&f.type==2)for(const p of f.rings)roads.push({w,b:f.pr.brunnel=='bridge'&&w>2,p})}
- const names={};for(const f of t.transportation_name||[]){const n=f.pr.name;if(!n||/巷|弄|匝道|車道|自行車|出口|入口|平面|高架|步道/.test(n))continue;const w=W[f.pr.class]||0;for(const r of f.rings)for(const q of r){const d=Math.hypot(...q);if(d<70||d>430)continue;const o=names[n];if(!o||Math.abs(d-170)<Math.abs(o.d-170))names[n]={n,q,d,w}}}
+ const names={};for(const f of t.transportation_name||[]){const n=f.pr.name;if(!n||/巷|弄|匝道|車道|自行車|出口|入口|平面|高架|步道|公路|橋|專用道|新建|確認/.test(n))continue;const w=W[f.pr.class]||0;for(const r of f.rings)for(const q of r){const d=Math.hypot(...q);if(d<70||d>430)continue;const o=names[n];if(!o||Math.abs(d-170)<Math.abs(o.d-170))names[n]={n,q,d,w}}}
  const flat=l=>(t[l]||[]).filter(f=>f.type==3).flatMap(f=>f.rings.filter((r,i)=>f.out[i]).map(q=>({q,c:f.pr.class})));
  return{bs,home:home[0],roads,roadNames:Object.values(names).sort((a,b)=>b.w-a.w||a.d-b.d).slice(0,6),water:flat('water'),green:[...flat('landcover').filter(f=>/grass|wood/.test(f.c)),...flat('landuse').filter(f=>/school|university|college|pitch|cemetery/.test(f.c))]}}
 
@@ -54,8 +54,8 @@ async function loadNear(lat,lng){
  out.forEach(o=>{for(const g of gates)if(Math.hypot(g.q[0]-o.q[0],g.q[1]-o.q[1])<260&&g.d<o.d)o.d=g.d});
  add('公車',p=>p.c=='bus',1,n=>'公車站 '+n);add('YouBike',p=>p.s=='bicycle_rental',1,n=>'YouBike '+n.replace(/^YouBike.*?_/,''));
  add('學校',p=>/國小|小學/.test(p.n)&&p.c=='school',1);add('學校',p=>/國中|中學|高中/.test(p.n)&&p.c=='school',1);
- add('公園',p=>p.c=='park'&&/公園|綠地|廣場/.test(p.n),2);add('採買',p=>p.s=='supermarket',2);add('採買',p=>/^(wholesale|mall|department_store|marketplace)$/.test(p.s),2);add('超商',p=>p.s=='convenience',1);
- add('醫院',p=>p.c=='hospital'&&p.s=='hospital',1);add('圖書館',p=>p.c=='library',1);
+ add('公園',p=>p.c=='park'&&/公園|綠地|廣場/.test(p.n),2);add('採買',p=>p.s=='supermarket',2);add('採買',p=>/^(wholesale|mall|marketplace)$/.test(p.s)&&!/超商|鐘錶/.test(p.n),2);add('超商',p=>p.s=='convenience',1);
+ add('醫院',p=>p.c=='hospital'&&p.s=='hospital',1);add('圖書館',p=>p.s=='library'&&/圖書館|分館/.test(p.n),1);
  return out.sort((a,b)=>a.d-b.d)}
 
 // 太陽位置（台灣時間）

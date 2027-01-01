@@ -1,4 +1,5 @@
-import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked}from'./data.js';
+import{PLACES}from'./places.js?v=2';
+import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked}from'./data.js?v=2';
 const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error(s));document.head.append(e)});
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('sunmap:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sunmap:'+k,JSON.stringify(v))}catch{}}};
@@ -11,6 +12,8 @@ const makeHash=(s,share)=>`#p=${s.p.map(v=>v.toFixed(5))}&x=${b64(s.n+'\n'+s.a)}
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.round(m)%60).padStart(2,'0');
 const dir=a=>['北','北北東','東北','東北東','東','東南東','東南','南南東','南','南南西','西南','西南西','西','西北西','西北','北北西'][Math.round(a/22.5)%16];
 const today=()=>new Date(Date.now()+288e5).toISOString().slice(0,10);
+// 搜尋結果的名字要真的像使用者打的字，免得搜社區跑出外縣市山路
+const alike=(q,n)=>{const a=q.replace(/\s|台北市?|臺北市?|新北市?|內湖區?|社區/g,'')||q.replace(/\s/g,'');if(a.length<2)return n.includes(a);let k=0;for(let i=0;i<a.length-1;i++)if(n.includes(a.slice(i,i+2)))k++;return k/(a.length-1)>=.5};
 // ---- 地址搜尋（OpenStreetMap Nominatim，按搜尋才送出，間隔一秒以上）----
 let lastCall=0;
 const osm=async(path,o)=>{await wait(Math.max(0,lastCall+1100-Date.now()));lastCall=Date.now();const r=await fetch('https://nominatim.openstreetmap.org/'+path+'?'+new URLSearchParams({format:'jsonv2','accept-language':'zh-TW',addressdetails:1,...o}));if(!r.ok)throw Error('search '+r.status);return r.json()};
@@ -23,15 +26,15 @@ async function picker(){
  for(const r of store.get('recent',[])){const a=document.createElement('a');a.href=r.u;a.textContent=r.n;$('recent').append(a)}
  const so=new ResizeObserver(()=>$('pick').style.setProperty('--sheet',$('sheet').offsetHeight+'px'));so.observe($('sheet'));
  let map,pin,sel=null;
- const choose=(lat,lng,name)=>{sel={p:[lat,lng],n:name||'',a:store.get('sign',''),u:4,h:[],s:false};if(map){pin=pin||new maplibregl.Marker({color:'#ff6a2b'});pin.setLngLat([lng,lat]).addTo(map)}$('tip').textContent=name?'已選「'+name+'」，可以再點地圖微調位置。':'已選這棟，也可以再點別棟。';$('go').hidden=false};
+ const choose=(lat,lng,name,f)=>{sel={p:[lat,lng],n:name||'',a:store.get('sign',''),u:4,h:f?[[0,0,f]]:[],s:false};if(map){pin=pin||new maplibregl.Marker({color:'#ff6a2b'});pin.setLngLat([lng,lat]).addTo(map)}$('tip').textContent=name?'已選「'+name+'」，可以再點地圖微調位置。':'已選這棟，也可以再點別棟。';$('go').hidden=false};
  $('go').onclick=()=>{location.hash=makeHash(sel).slice(1)};
- const show=(l,note)=>{$('hits').replaceChildren();if(note){const p=document.createElement('p');p.textContent=note;$('hits').append(p)}l.forEach(r=>{const b=document.createElement('button'),n=document.createElement('b'),s=document.createElement('small');b.type='button';n.textContent=placeName(r)||r.display_name.split(',')[0];s.textContent=placeArea(r);b.append(n,s);b.onclick=()=>{$('hits').replaceChildren();map&&map.jumpTo({center:[+r.lon,+r.lat],zoom:17.3});choose(+r.lat,+r.lon,placeName(r))};$('hits').append(b)})};
- $('find').onsubmit=async e=>{e.preventDefault();$('q').blur();const q=$('q').value.trim();if(!q)return;show([],'搜尋中');
+ const show=(l,note)=>{$('hits').replaceChildren();if(note){const p=document.createElement('p');p.textContent=note;$('hits').append(p)}l.forEach(r=>{const b=document.createElement('button'),n=document.createElement('b'),s=document.createElement('small');b.type='button';n.textContent=placeName(r)||r.display_name.split(',')[0];s.textContent=placeArea(r);b.append(n,s);b.onclick=()=>{$('hits').replaceChildren();map&&map.jumpTo({center:[+r.lon,+r.lat],zoom:17.3});choose(+r.lat,+r.lon,placeName(r),r.f)};$('hits').append(b)})};
+ $('find').onsubmit=async e=>{e.preventDefault();$('q').blur();const q=$('q').value.trim();if(!q)return;const mine=PLACES.filter(p=>p[0].includes(q.replace(/\s/g,''))).map(p=>({name:p[0],lat:p[2],lon:p[3],display_name:p[0],address:{road:p[1]},f:p[4]}));if(mine.length){show(mine);return}show([],'搜尋中');
   try{const m=q.replace(/\s/g,'').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/(\d+)段/g,(t,n)=>'零一二三四五六七八九'[+n]+'段').match(/^(?:(.{2}[縣市]))?(?:(.{1,3}?[區鄉鎮市]))?(.+?[路街道巷弄段])(\d+)(?:[之-]\d+)?號?/);
    const c=map?map.getCenter():{lng:121.58,lat:25.07},o={countrycodes:'tw',limit:6,viewbox:[c.lng-.06,c.lat+.05,c.lng+.06,c.lat-.05].join()};
-   let r=[],note='';if(m){const where=[m[2],m[1]].filter(Boolean).join(' ');r=await osm('search',{...o,q:`${m[4]} ${m[3]} ${where}`.trim()});if(!r.length){r=await osm('search',{...o,q:`${m[3]} ${where}`.trim()});note='地圖上沒有這個門牌，先到這條路再點大樓'}}else r=await osm('search',{...o,q});
+   let r=[],note='';if(m){const where=[m[2],m[1]].filter(Boolean).join(' ');r=await osm('search',{...o,q:`${m[4]} ${m[3]} ${where}`.trim()});if(!r.length){r=await osm('search',{...o,q:`${m[3]} ${where}`.trim()});note='地圖上沒有這個門牌，先到這條路再點大樓'}}else r=(await osm('search',{...o,q})).filter(x=>alike(q,x.display_name));
    const seen=new Set;r=r.filter(x=>{const k=placeName(x)+placeArea(x);return!seen.has(k)&&seen.add(k)});
-   show(r,r.length?note:'找不到，請改打完整地址，或直接點地圖上的大樓')}catch(err){console.error(err);show([],'搜尋暫時連不上，請直接點地圖上的大樓')}};
+   show(r,r.length?note:'地圖上沒有這個名稱，請改打門牌，例如「行善路183號」，或直接點大樓')}catch(err){console.error(err);show([],'搜尋暫時連不上，請直接點地圖上的大樓')}};
  try{await script('lib/maplibre-gl.js');const style=await fetch('https://tiles.openfreemap.org/styles/liberty').then(r=>r.json());
   for(const l of style.layers)if(l.type=='symbol'&&l.layout&&/name/.test(JSON.stringify(l.layout['text-field']||'')))l.layout['text-field']=['coalesce',['get','name:zh-Hant'],['get','name:zh'],['get','name']];
   const at=store.get('map',{c:[121.5845,25.0655],z:15.6});
@@ -55,13 +58,13 @@ async function viewer(st){
  try{const[d]=await Promise.all([loadScene(lat,lng),script('lib/three.min.js').then(()=>script('lib/OrbitControls.js'))]);data=d}
  catch(e){console.error(e);$('load').textContent='地圖資料載不進來，請檢查網路後重新整理。';return}
  if(!data.home){$('load').textContent='這個位置附近沒有大樓資料，請按「換一棟」點在大樓上。';return}
- home=data.home;
+ home=data.home;st.h=st.h.map(t=>t[0]||t[1]?t:[...innerPoint(home.q).map(Math.round),t[2]]);
  // 樓高：修正值 > 圖資 > 假設值
  const heights=()=>{for(const b of data.bs){b.fixed=0;b.top=b.known?b.h:st.u*FLOOR}for(const[x,y,f]of st.h)for(const b of data.bs)if(inside([x,y],b.q)){b.fixed=f;b.top=f*FLOOR;b.base=0}
   for(const b of data.bs)if(b.home&&b!=home){b.top=home.top;b.fixed=home.fixed}};
  const floors=b=>b.fixed||Math.max(1,Math.round(b.top/FLOOR));heights();
  const yr=ds.slice(0,4);
- try{const{createScene}=await import('./scene.js');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
+ try{const{createScene}=await import('./scene.js?v=2');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
  catch(e){console.error(e);$('load').textContent='這個瀏覽器開不了 3D 畫面，請改用 Chrome 或 Safari。';return}
  $('load').hidden=true;naming();
  // ---- 各面日照 ----
@@ -83,7 +86,7 @@ async function viewer(st){
  $('play').onclick=()=>{if(!playing&&now>=day.s+30)now=day.r-30;play(!playing)};
  // ---- 點大樓、修正樓高 ----
  function pick(b){picked=b;$('chip').hidden=!b;G.build(!b||b.home||st.s?null:b);if(b)chip()}
- const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('ct').textContent=picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}約 ${n} 層`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層`;$('fl').textContent=n+' 層'};
+ const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('ct').textContent=picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}約 ${n} 層`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層，請調整`;$('fl').textContent=n+' 層'};
  const fix=d=>{const b=picked.home?home:picked,n=Math.max(1,Math.min(101,floors(b)+d)),c=innerPoint(b.q).map(Math.round);st.h=st.h.filter(t=>!inside(t,b.q));st.h.push([...c,n]);changed()};
  $('less').onclick=()=>fix(-1);$('more').onclick=()=>fix(1);
  let tm;const changed=()=>{heights();if(picked)chip();clearTimeout(tm);tm=setTimeout(()=>{G.build(picked&&!picked.home?picked:null);shade();drawFaces();save()},120)};
@@ -97,9 +100,9 @@ async function viewer(st){
   $('share').onclick=async()=>{if(!navigator.share)return copy();try{await navigator.share({title:(st.n||'')+' 3D 日照地圖',text:(st.n||'')+' 3D 日照地圖',url:url()})}catch(e){if(e.name!='AbortError')copy()}};
   script('lib/qrcode.js').then(save,()=>{})}
  shade();lv=Math.ceil(floors(home)/2);showDay();if(!st.s)save();
- const loop=t=>{const dt=Math.min(60,t-last);last=t;if(playing){now+=dt*.036;if(now>=day.s+40)play(false);showTime()}G.frame(spin);requestAnimationFrame(loop)};requestAnimationFrame(loop);window.__ready=true;
+ const loop=t=>{const dt=Math.min(60,t-last);last=t;if(playing){now+=dt*.036;if(now>=day.s+40)play(false);showTime()}G.frame(spin);requestAnimationFrame(loop)};requestAnimationFrame(loop);window.__ready=true;if(!st.s&&!home.known&&!home.fixed)pick(home);
  // ---- 名稱與周邊（晚一點載入）----
- osm('reverse',{lat,lon:lng,zoom:18}).then(r=>{$('ar').textContent=placeArea(r);if(!st.n&&!st.s){st.n=placeName(r)||'';$('in').value=st.n;naming();save()}}).catch(()=>{});
+ osm('reverse',{lat,lon:lng,zoom:18}).then(r=>{$('ar').textContent=placeArea(r);const q=[(r.lon-lng)*111320*Math.cos(lat*rad),(r.lat-lat)*110770];if(!st.n&&!st.s){st.n=inside(q,home.q)?placeName(r):'';$('in').value=st.n;naming();save()}}).catch(()=>{});
  loadNear(lat,lng).then(l=>{const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),mins=d=>Math.max(1,Math.round(d*1.3/80)),far=Math.max(400,...l.map(o=>o.d)),kinds=[...new Set(l.filter(o=>mins(o.d)<=5).map(o=>o.k))];
   $('nt').textContent=kinds.length?'走路 5 分鐘內有'+kinds.slice(0,4).join('、'):'周邊設施';
   $('nl').innerHTML=l.length?l.map(o=>`<div class="n"><span>${esc(o.n)}</span><span>${o.d>=1000?(o.d/1000).toFixed(1)+' 公里':Math.max(10,Math.round(o.d/10)*10)+' 公尺'}・約 ${mins(o.d)} 分</span><i style="width:${Math.max(2,o.d/far*100)}%"></i></div>`).join(''):'<p>1.2 公里內沒有找到設施資料。</p>';

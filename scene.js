@@ -1,5 +1,5 @@
 // 3D 場景
-import{rad,sunAt}from'./data.js';
+import{rad,sunAt}from'./data.js?v=2';
 const T=window.THREE,DOME=300;
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),css=a=>`rgb(${a.map(Math.round)})`,clamp=v=>Math.max(0,Math.min(1,v));
 const SKY=[[-14,[8,18,38],[24,42,74]],[-5,[30,44,92],[190,104,110]],[1,[74,104,160],[255,160,96]],[10,[104,166,214],[255,214,170]],[28,[72,156,214],[196,230,244]],[90,[58,146,212],[190,228,246]]];
