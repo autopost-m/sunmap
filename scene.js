@@ -1,5 +1,5 @@
 // 3D 場景
-import{rad,sunAt}from'./data.js?v=2';
+import{rad,sunAt}from'./data.js?v=3';
 const T=window.THREE,DOME=300;
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),css=a=>`rgb(${a.map(Math.round)})`,clamp=v=>Math.max(0,Math.min(1,v));
 const SKY=[[-14,[8,18,38],[24,42,74]],[-5,[30,44,92],[190,104,110]],[1,[74,104,160],[255,160,96]],[10,[104,166,214],[255,214,170]],[28,[72,156,214],[196,230,244]],[90,[58,146,212],[190,228,246]]];
@@ -56,7 +56,7 @@ export function createScene({stage,labels,data,lat,lng,year,dayOf,onPick}){
  const view=()=>{let best=[1e9,30];for(let a=0;a<360;a+=15){const x=Math.sin(a*rad),y=Math.cos(a*rad);let bad=Math.abs(((a-30+540)%360)-180)/60;for(const b of data.bs){if(b.home)continue;const dx=b.c[0]-hc[0],dy=b.c[1]-hc[1],t=dx*x+dy*y,s=Math.abs(dx*y-dy*x);if(t>0&&t<320&&s<45)bad+=Math.max(0,b.top-8-t*.34)/18}if(bad<best[0])best=[bad,a]}const a=best[1]*rad,tall=Math.max(0,data.home.top-60);C.position.set(TX+Math.sin(a)*(585+tall),225+tall,TZ-Math.cos(a)*(585+tall));K.target.y=Math.min(60,data.home.top*.4)};
  // 點選大樓
  const rc=new T.Raycaster;let dn;R.domElement.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);
- R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>6)return;const b=stage.getBoundingClientRect();rc.setFromCamera(new T.Vector2((e.clientX-b.left)/W*2-1,1-(e.clientY-b.top)/H*2),C);const h=rc.intersectObjects(meshes)[0];let got=null;if(h){let f=h.faceIndex;for(const[n,x]of h.object.userData.ids){if(f<n){got=x;break}f-=n}}onPick(got)});
+ R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>6)return;const b=stage.getBoundingClientRect();rc.setFromCamera(new T.Vector2((e.clientX-b.left)/W*2-1,1-(e.clientY-b.top)/H*2),C);const h=rc.intersectObjects(meshes)[0];let got=null;if(h){let f=h.faceIndex;for(const[n,x]of h.object.userData.ids){if(f<n){got=x;break}f-=n}}let gp=null;if(!got){const g=new T.Vector3;if(rc.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),g)&&Math.hypot(g.x,g.z)<420)gp=[Math.round(g.x),Math.round(-g.z)]}onPick(got,gp)});
  return{build(p){picked=p||null;build();homeL.v.set(TX,data.home.top+12,TZ)},view,
   pins(list){list.forEach(p=>label(p.n.replace(/^(公車站|YouBike) /,''),'pin',new T.Vector3(p.q[0],20,-p.q[1])))},
   name(n){homeL.e.textContent=n;measure(homeL)},

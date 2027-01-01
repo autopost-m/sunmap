@@ -1,5 +1,5 @@
-import{PLACES}from'./places.js?v=2';
-import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked}from'./data.js?v=2';
+import{PLACES}from'./places.js?v=3';
+import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=3';
 const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error(s));document.head.append(e)});
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('sunmap:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sunmap:'+k,JSON.stringify(v))}catch{}}};
@@ -7,7 +7,7 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('sunmap:'+k))??
 const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const un64=s=>{try{return new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}catch{return''}};
 const readHash=()=>{const o=new URLSearchParams(location.hash.slice(1)),p=(o.get('p')||'').split(',').map(Number);if(p.length!=2||!(p[0]>21&&p[0]<27&&p[1]>117&&p[1]<123))return null;const[n='',a='']=un64(o.get('x')||'').split('\n');
- return{p,n:n.slice(0,40),a:a.slice(0,80),u:+o.get('u')||0,s:o.get('s')=='1',h:(o.get('h')||'').split('~').filter(Boolean).map(t=>t.split('.').map(Number)).filter(t=>t.length==3&&t.every(Number.isFinite))}};
+ return{p,n:n.slice(0,40),a:a.slice(0,80),u:+o.get('u')||0,s:o.get('s')=='1',h:(o.get('h')||'').split('~').filter(Boolean).map(t=>t.split('.').map(Number)).filter(t=>(t.length==3||t.length==4)&&t[2]>0&&t[2]<102&&t.every(Number.isFinite))}};
 const makeHash=(s,share)=>`#p=${s.p.map(v=>v.toFixed(5))}&x=${b64(s.n+'\n'+s.a)}&u=${s.u}${s.h.length?'&h='+s.h.map(t=>t.join('.')).join('~'):''}${share?'&s=1':''}`;
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.round(m)%60).padStart(2,'0');
 const dir=a=>['北','北北東','東北','東北東','東','東南東','東南','南南東','南','南南西','西南','西南西','西','西北西','西北','北北西'][Math.round(a/22.5)%16];
@@ -57,24 +57,28 @@ async function viewer(st){
  const naming=()=>{const n=st.n||'這棟大樓';$('nm').textContent=n;document.title=n+' 3D 日照地圖';G&&G.name(n);$('who').textContent=st.a};naming();
  try{const[d]=await Promise.all([loadScene(lat,lng),script('lib/three.min.js').then(()=>script('lib/OrbitControls.js'))]);data=d}
  catch(e){console.error(e);$('load').textContent='地圖資料載不進來，請檢查網路後重新整理。';return}
- if(!data.home){$('load').textContent='這個位置附近沒有大樓資料，請按「換一棟」點在大樓上。';return}
- home=data.home;st.h=st.h.map(t=>t[0]||t[1]?t:[...innerPoint(home.q).map(Math.round),t[2]]);
+ const real=data.bs;
+ // 點到的位置沒有大樓外形：在原點放一個方塊當主角
+ if(!data.home){const z=st.h.find(t=>!t[0]&&!t[1]);if(!z||z.length<4){const f=z?z[2]:st.u;st.h=st.h.filter(t=>t!=z);st.h.unshift([0,0,f,roadAngle(data.roads,[0,0])])}}
+ else st.h=st.h.map(t=>t[0]||t[1]||t.length>3?t:[...innerPoint(data.home.q).map(Math.round),t[2]]);
+ const ghost=!data.home,syn=()=>{const l=st.h.filter(t=>t.length==4).map(boxOf);if(ghost){const h=l.find(b=>!b.syn[0]&&!b.syn[1]);h.home=true;data.home=home=h}data.bs=[...real,...l];if(picked?.syn)picked=l.find(b=>b.syn==picked.syn)||null};
+ home=data.home;
  // 樓高：修正值 > 圖資 > 假設值
- const heights=()=>{for(const b of data.bs){b.fixed=0;b.top=b.known?b.h:st.u*FLOOR}for(const[x,y,f]of st.h)for(const b of data.bs)if(inside([x,y],b.q)){b.fixed=f;b.top=f*FLOOR;b.base=0}
-  for(const b of data.bs)if(b.home&&b!=home){b.top=home.top;b.fixed=home.fixed}};
+ const heights=()=>{syn();for(const b of real){b.fixed=0;b.top=b.known?b.h:st.u*FLOOR}for(const[x,y,f,s]of st.h)if(s==null)for(const b of real)if(inside([x,y],b.q)){b.fixed=f;b.top=f*FLOOR;b.base=0}
+  for(const b of real)if(b.home&&b!=home){b.top=home.top;b.fixed=home.fixed}};
  const floors=b=>b.fixed||Math.max(1,Math.round(b.top/FLOOR));heights();
  const yr=ds.slice(0,4);
- try{const{createScene}=await import('./scene.js?v=2');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
+ try{const{createScene}=await import('./scene.js?v=3');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
  catch(e){console.error(e);$('load').textContent='這個瀏覽器開不了 3D 畫面，請改用 Chrome 或 Safari。';return}
  $('load').hidden=true;naming();
  // ---- 各面日照 ----
- const ax=axisOf(home.q),faces=[0,90,180,270].map(a=>(ax+a)%360),pc=m=>(m-270)/9;let E,FP;
- const shade=()=>{E=edgesOf(data.bs);FP=faces.map(a=>facePoint(home,a));const n=floors(home);$('lv').max=n;$('lv').disabled=n<2;lv=Math.min(lv,n)};
+ let faces;const pc=m=>(m-270)/9;let E,FP;
+ const shade=()=>{const ax=home.syn?home.syn[3]:axisOf(home.q);faces=[0,90,180,270].map(a=>(ax+a)%360);E=edgesOf(data.bs);FP=faces.map(a=>facePoint(home,a));const n=floors(home);$('lv').max=n;$('lv').disabled=n<2;lv=Math.min(lv,n)};
  const drawFaces=()=>{const z=(lv-.5)*FLOOR,rows=faces.map((a,i)=>{const on=[],off=[];let A=null,B=null,sum=0;for(let m=day.r;m<=day.s+4;m+=4){const q=sunAt(lat,lng,ds,Math.min(m,day.s)),f=m<=day.s&&Math.cos((q.az-a)*rad)>.02&&q.alt>-.8,b=f&&blocked(E,FP[i],z,{az:q.az,alt:Math.max(.05,q.alt)}),L=f&&!b;if(L)sum+=4;if(L&&A==null)A=m;if(!L&&A!=null){on.push([A,Math.min(m,day.s)]);A=null}if(b&&B==null)B=m;if(!b&&B!=null){off.push([B,Math.min(m,day.s)]);B=null}}return{a,on,off,sum}}),top=rows.slice().sort((x,y)=>y.sum-x.sum)[0],face=a=>dir(Math.round(a/45)*45)+'面',seg=(w,c)=>w.map(s=>`<i class="${c}" style="left:${pc(s[0])}%;width:${pc(s[1])-pc(s[0])}%"></i>`).join('');
   $('lv').value=lv;$('lvn').textContent=lv;$('ft').textContent=top.sum?`${face(top.a)}曬得最久，這天約 ${(top.sum/60).toFixed(1)} 小時`:'這一層這天四面都曬不到';
   const txt=w=>{const l=w.filter(s=>s[1]-s[0]>=8);return l.length>3?`${hm(l[0][0])} 到 ${hm(l.at(-1)[1])} 之間斷續`:l.map(s=>hm(s[0])+' 到 '+hm(s[1])).join('、')};
   $('bars').innerHTML=rows.map(r=>`<div class="f"><strong>${face(r.a)}</strong><div class="bar">${seg(r.off,'off')}${seg(r.on,'')}<u></u></div><small>${txt(r.on)||(r.off.length?'太陽被旁邊大樓擋住':'這天曬不到')}</small></div>`).join('');
-  const un=data.bs.filter(b=>!b.known&&!b.fixed).length;$('fnote').textContent=`橘色曬得到，灰色是被大樓擋住。周邊 ${data.bs.length} 棟裡有 ${un} 棟沒有樓高資料，先當作 ${st.u} 層，時間可能有誤差。`;marks()};
+  const un=data.bs.filter(b=>!b.known&&!b.fixed).length;$('fnote').textContent=(ghost?'地圖沒有這棟的外形，畫面先用方塊代替，實際形狀和朝向可能不同。':'')+`橘色曬得到，灰色是被大樓擋住。周邊 ${data.bs.length} 棟裡有 ${un} 棟沒有樓高資料，先當作 ${st.u} 層，時間可能有誤差。`;marks()};
  const marks=()=>document.querySelectorAll('.bar u').forEach(u=>u.style.left=pc(now)+'%');
  $('lv').oninput=e=>{lv=+e.target.value;drawFaces()};
  // ---- 時間 ----
@@ -85,22 +89,23 @@ async function viewer(st){
  document.querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{ds=e.dataset.d=='today'?today():yr+'-'+e.dataset.d;showDay()});
  $('play').onclick=()=>{if(!playing&&now>=day.s+30)now=day.r-30;play(!playing)};
  // ---- 點大樓、修正樓高 ----
- function pick(b){picked=b;$('chip').hidden=!b;G.build(!b||b.home||st.s?null:b);if(b)chip()}
- const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('ct').textContent=picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}約 ${n} 層`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層，請調整`;$('fl').textContent=n+' 層'};
- const fix=d=>{const b=picked.home?home:picked,n=Math.max(1,Math.min(101,floors(b)+d)),c=innerPoint(b.q).map(Math.round);st.h=st.h.filter(t=>!inside(t,b.q));st.h.push([...c,n]);changed()};
+ let spot=null;function pick(b,p){const was=!$('chip').hidden;picked=b;spot=!b&&p&&!st.s&&!was?p:null;$('chip').hidden=!b&&!spot;$('step').hidden=!b||st.s;$('add').hidden=!spot;if(spot)$('ct').textContent='這裡沒有大樓資料';G.build(!b||b.home||st.s?null:b);if(b)chip()}
+ const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('turn').hidden=!picked.syn;$('ct').textContent=picked.syn?(picked.home?`${who}地圖沒有外形，先用方塊代替`+(st.s?'':'，請調整樓層和方向'):`補上的大樓，${n} 層`):picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}約 ${n} 層`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層，請調整`;$('fl').textContent=n+' 層'};
+ const fix=d=>{if(picked.syn){const t=picked.syn;if(t[2]+d<1){if(!picked.home){st.h=st.h.filter(x=>x!=t);picked=null;$('chip').hidden=true}}else t[2]=Math.min(101,t[2]+d);return changed()}const b=picked.home?home:picked,n=Math.max(1,Math.min(101,floors(b)+d)),c=innerPoint(b.q).map(Math.round);st.h=st.h.filter(t=>t.length>3||!inside(t,b.q));st.h.push([...c,n]);changed()};
+ $('turn').onclick=()=>{picked.syn[3]=(picked.syn[3]+15)%180;changed()};$('add').onclick=()=>{const t=[...spot,st.u,roadAngle(data.roads,spot)];st.h.push(t);$('chip').hidden=true;syn();pick(data.bs.find(b=>b.syn==t));changed()};
  $('less').onclick=()=>fix(-1);$('more').onclick=()=>fix(1);
  let tm;const changed=()=>{heights();if(picked)chip();clearTimeout(tm);tm=setTimeout(()=>{G.build(picked&&!picked.home?picked:null);shade();drawFaces();save()},120)};
  // ---- 分享 ----
  const url=()=>location.origin+location.pathname+makeHash(st,true);
  const save=()=>{if(st.s)return;history.replaceState(null,'',makeHash(st));store.set('b:'+K,{h:st.h,u:st.u});const r=store.get('recent',[]).filter(x=>x.k!=K);r.unshift({k:K,n:st.n||'未命名',u:makeHash(st)});store.set('recent',r.slice(0,10));
-  $('fixn').textContent=st.h.length?`已修正 ${st.h.length} 棟樓高，會一起放進連結。`:'點 3D 畫面裡的大樓可以修正樓高，影子會跟著重算。';$('see').href=url();
+  $('fixn').textContent=st.h.length?`已修正或補上 ${st.h.length} 棟，會一起放進連結。`:'點 3D 畫面裡的大樓可以修正樓高，點空地可以補一棟缺的大樓。';$('see').href=url();
   if(window.qrcode){const q=qrcode(0,'M');q.addData(url());q.make();const n=q.getModuleCount(),s=Math.max(4,Math.floor(900/(n+8))),c=document.createElement('canvas');c.width=c.height=(n+8)*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.width);x.fillStyle='#000';for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(q.isDark(i,j))x.fillRect((j+4)*s,(i+4)*s,s,s);let im=$('qr').firstChild;if(!im){im=new Image;im.alt='這個物件的 QR Code';$('qr').append(im)}$('dl').href=im.src=c.toDataURL('image/png')}};
  if(!st.s){$('in').value=st.n;$('ic').value=st.a;$('un').value=st.u;$('in').oninput=e=>{st.n=e.target.value.trim();naming();save()};$('ic').oninput=e=>{st.a=e.target.value.trim();store.set('sign',st.a);naming();save()};$('un').onchange=e=>{st.u=+e.target.value;changed()};
   const copy=async()=>{try{await navigator.clipboard.writeText(url());$('msg').textContent='連結複製好了，可以貼到 LINE。'}catch{$('msg').textContent=url()}};$('copy').onclick=copy;
   $('share').onclick=async()=>{if(!navigator.share)return copy();try{await navigator.share({title:(st.n||'')+' 3D 日照地圖',text:(st.n||'')+' 3D 日照地圖',url:url()})}catch(e){if(e.name!='AbortError')copy()}};
   script('lib/qrcode.js').then(save,()=>{})}
  shade();lv=Math.ceil(floors(home)/2);showDay();if(!st.s)save();
- const loop=t=>{const dt=Math.min(60,t-last);last=t;if(playing){now+=dt*.036;if(now>=day.s+40)play(false);showTime()}G.frame(spin);requestAnimationFrame(loop)};requestAnimationFrame(loop);window.__ready=true;if(!st.s&&!home.known&&!home.fixed)pick(home);
+ const loop=t=>{const dt=Math.min(60,t-last);last=t;if(playing){now+=dt*.036;if(now>=day.s+40)play(false);showTime()}G.frame(spin);requestAnimationFrame(loop)};requestAnimationFrame(loop);window.__ready=true;if(!st.s&&(ghost||!home.known&&!home.fixed))pick(home);
  // ---- 名稱與周邊（晚一點載入）----
  osm('reverse',{lat,lon:lng,zoom:18}).then(r=>{$('ar').textContent=placeArea(r);const q=[(r.lon-lng)*111320*Math.cos(lat*rad),(r.lat-lat)*110770];if(!st.n&&!st.s){st.n=inside(q,home.q)?placeName(r):'';$('in').value=st.n;naming();save()}}).catch(()=>{});
  loadNear(lat,lng).then(l=>{const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),mins=d=>Math.max(1,Math.round(d*1.3/80)),far=Math.max(400,...l.map(o=>o.d)),kinds=[...new Set(l.filter(o=>mins(o.d)<=5).map(o=>o.k))];
