@@ -53,7 +53,7 @@ async function loadNear(lat,lng){
  for(const f of t.transportation_name||[])if(f.type==1&&f.pr.class=='motorway'&&/交流道$/.test(f.pr.name||''))all.push({n:f.pr.name,c:'junction',s:'junction',q:f.rings[0][0]});
  const P=all.map(p=>({...p,d:Math.hypot(...p.q)})).filter(p=>p.d<1300).sort((a,b)=>a.d-b.d),out=[];
  // k 分類、i 圖示字、num 最多幾個
- const add=(k,i,test,num,fix)=>{let c=0;for(const p of P){if(c>=num)break;if(!p.n||!test(p))continue;const n=fix?fix(p.n):p.n;if(!n||out.some(o=>o.n==n))continue;c++;out.push({n,k,i,d:p.d,q:p.q})}},gates=P.filter(p=>p.s=='subway_entrance');
+ const add=(k,i,test,num,fix)=>{let c=0;for(const p of P){if(c>=num)break;if(!p.n||/^(綠地|公園|廣場|步道|游泳池|圖書館|閱覽室|市場|郵局)$/.test(p.n)||!test(p))continue;const n=fix?fix(p.n):p.n;if(!n||out.some(o=>o.n==n))continue;c++;out.push({n,k,i,d:p.d,q:p.q})}},gates=P.filter(p=>p.s=='subway_entrance');
  const st=n=>/站$/.test(n)?n:n+'站';
  add('交通','捷',p=>p.c=='railway'&&/^(subway|light_rail|tram_stop)$/.test(p.s),4,st);add('交通','車',p=>p.c=='railway'&&/^(station|halt)$/.test(p.s),2,n=>/車站$/.test(n)?n:n.replace(/站$/,'')+'車站');
  out.forEach(o=>{for(const g of gates)if(Math.hypot(g.q[0]-o.q[0],g.q[1]-o.q[1])<260&&g.d<o.d)o.d=g.d});
@@ -62,7 +62,7 @@ async function loadNear(lat,lng){
  add('學校','學',p=>p.c=='school'&&p.s!='kindergarten'&&SC.test(p.n),8);add('學校','大',p=>p.c=='college'&&!/校區$|學院$/.test(p.n)||p.c=='college'&&/大學.*校區$/.test(p.n),2);add('學校','幼',p=>p.s=='kindergarten',2);
  add('圖書館','書',p=>p.s=='library'&&/圖書館|分館|閱覽/.test(p.n)&&!/國小|國中|高中|大學|圖書室|K書/.test(p.n),3,n=>/圖書館/.test(n)?n:'圖書館'+n);
  add('公園','園',p=>p.c=='park'&&/公園|綠地|廣場|步道/.test(p.n),6);
- add('採買','買',p=>/^(wholesale|mall|department_store)$/.test(p.s)&&!/超商|鐘錶/.test(p.n),3);add('採買','市',p=>p.s=='marketplace',2);add('採買','超',p=>p.s=='supermarket'&&!/超商/.test(p.n),3);add('採買','商',p=>p.s=='convenience',1);
+ add('採買','買',p=>/^(wholesale|mall|department_store)$/.test(p.s)&&!/超商|鐘錶/.test(p.n),3);add('採買','市',p=>p.s=='marketplace',2);add('採買','超',p=>p.s=='supermarket'&&!/超商|萊爾富|全家便利|7-E|OK/i.test(p.n),3);add('採買','商',p=>p.s=='convenience',1);
  add('醫療','醫',p=>p.c=='hospital'&&p.s=='hospital'&&!/診所/.test(p.n),3);add('醫療','藥',p=>p.c=='pharmacy',1);
  add('公共設施','運',p=>/運動中心$|游泳池$|網球中心$/.test(p.n),2);add('公共設施','公',p=>p.c=='town_hall'&&/區公所|行政中心|活動中心|親子館/.test(p.n),2);add('公共設施','警',p=>p.c=='police',1);add('公共設施','消',p=>p.c=='fire_station'&&!/義消/.test(p.n),1);add('公共設施','郵',p=>p.c=='post'&&/郵局$/.test(p.n),1);
  add('地標','景',p=>p.c=='attraction'&&p.s=='attraction'&&!/遺址|復育|特區|戰鬥機/.test(p.n),2);add('地標','館',p=>/^(museum|arts_centre|theatre)$/.test(p.s),2);add('地標','影',p=>p.c=='cinema',1);add('地標','廟',p=>p.c=='place_of_worship'&&/宮$|寺$|廟$|大教堂$/.test(p.n),1);

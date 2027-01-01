@@ -1,7 +1,7 @@
-import{suggest,load as loadList,byAddress}from'./search.js?v=6';
-import{compose}from'./compose.js?v=6';
-import{loadGov}from'./gov.js?v=6';
-import{CATS,FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=6';
+import{suggest,load as loadList,byAddress}from'./search.js?v=7';
+import{compose}from'./compose.js?v=7';
+import{loadGov}from'./gov.js?v=7';
+import{CATS,FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=7';
 const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error(s));document.head.append(e)});
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('sunmap:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sunmap:'+k,JSON.stringify(v))}catch{}}};
@@ -88,7 +88,7 @@ async function viewer(st){
   for(const b of real)put(b,0);if(!ghost)put(home,0);else{home.now=home.H}
   for(const[x,y,f,s]of st.h){if(s!=null)continue;if(!ghost&&inside([x,y],home.q)){put(home,f);continue}const l=real.filter(b=>!b.home&&inside([x,y],b.q)).sort((a,b)=>b.H-a.H);if(l[0]){const k=f/base0(l[0]);l.forEach(b=>put(b,Math.max(1,Math.round(base0(b)*k))))}}};heights();
  const yr=ds.slice(0,4);
- try{const{createScene}=await import('./scene.js?v=6');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
+ try{const{createScene}=await import('./scene.js?v=7');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
  catch(e){console.error(e);$('load').textContent='這個瀏覽器開不了 3D 畫面，請改用 Chrome 或 Safari。';return}
  $('load').hidden=true;naming();
  // ---- 各面日照 ----
