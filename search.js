@@ -1,5 +1,5 @@
 // 臺北市社區名單（建管處公寓大廈組織報備）：本機比對，邊打邊出現
-import{PLACES}from'./places.js?v=5';
+import{PLACES}from'./places.js?v=6';
 const norm=s=>s.toLowerCase().replace(/[\s　・．.\-－—()（）]/g,'').replace(/臺/g,'台'),core=s=>norm(s).replace(/(社區|大廈|大樓|公寓)$/,'');
 let job;export const load=()=>job||(job=fetch('communities.json?v=1').then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).then(d=>d.flatMap(([k,l])=>l.map(([n,a])=>({n,a,k,c:core(n)})))).catch(e=>{console.error(e);job=null;return[]}));
 export async function suggest(text,max=12){

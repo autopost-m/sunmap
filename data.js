@@ -39,24 +39,34 @@ async function loadScene(lat,lng){
  const near=b=>{let m=1e9;for(let i=0,j=b.q.length-1;i<b.q.length;j=i++){const[a,c]=[b.q[j],b.q[i]],vx=c[0]-a[0],vy=c[1]-a[1],s=Math.max(0,Math.min(1,-(a[0]*vx+a[1]*vy)/(vx*vx+vy*vy||1)));m=Math.min(m,Math.hypot(a[0]+s*vx,a[1]+s*vy))}return m};
  let home=bs.filter(b=>inside([0,0],b.q)).sort((a,b)=>b.A-a.A);if(!home.length){const c=bs.map(b=>[near(b),b]).sort((a,b)=>a[0]-b[0])[0];home=c&&c[0]<12?[c[1]]:[]}
  home.forEach(b=>b.home=true);
+ const rails=[];for(const f of t.transportation||[])if(f.type==2&&/^(rail|transit)$/.test(f.pr.class))for(const p of f.rings)rails.push({p,sub:f.pr.class=='transit',b:f.pr.brunnel=='bridge',t:f.pr.brunnel=='tunnel'});
  const W={motorway:4,trunk:4,primary:3,secondary:3,tertiary:2,minor:1,service:0},roads=[];
  for(const f of t.transportation||[]){const w=W[f.pr.class];if(w&&f.pr.brunnel!='tunnel'&&f.type==2)for(const p of f.rings)roads.push({w,b:f.pr.brunnel=='bridge'&&w>2,p})}
  const names={};for(const f of t.transportation_name||[]){const n=f.pr.name;if(!n||/巷|弄|匝道|車道|自行車|出口|入口|平面|高架|步道|公路|橋|專用道|新建|確認/.test(n))continue;const w=W[f.pr.class]||0;for(const r of f.rings)for(const q of r){const d=Math.hypot(...q);if(d<70||d>430)continue;const o=names[n];if(!o||Math.abs(d-170)<Math.abs(o.d-170))names[n]={n,q,d,w}}}
  const flat=l=>(t[l]||[]).filter(f=>f.type==3).flatMap(f=>f.rings.filter((r,i)=>f.out[i]).map(q=>({q,c:f.pr.class})));
- return{bs,home:home[0],roads,roadNames:Object.values(names).sort((a,b)=>b.w-a.w||a.d-b.d).slice(0,6),water:flat('water'),green:[...flat('landcover').filter(f=>/grass|wood/.test(f.c)),...flat('landuse').filter(f=>/school|university|college|pitch|cemetery/.test(f.c))]}}
+ return{bs,home:home[0],roads,rails,roadNames:Object.values(names).sort((a,b)=>b.w-a.w||a.d-b.d).slice(0,6),water:flat('water'),green:[...flat('landcover').filter(f=>/grass|wood/.test(f.c)),...flat('landuse').filter(f=>/school|university|college|pitch|cemetery/.test(f.c))]}}
 
-// 周邊設施：每一類挑最近的
+// 周邊設施分類：名稱、顏色
+const CATS=[['交通','#1769d2'],['學校','#9a5b00'],['圖書館','#7a3fb0'],['公園','#2f7d32'],['採買','#c02672'],['醫療','#c62828'],['公共設施','#46606e'],['地標','#0f766e']];
 async function loadNear(lat,lng){
- const t=await load(lat,lng,1250,['poi']),P=(t.poi||[]).filter(f=>f.rings[0]).map(f=>({n:f.pr.name||'',c:f.pr.class,s:f.pr.subclass,q:f.rings[0][0]})).map(p=>({...p,d:Math.hypot(...p.q)})).filter(p=>p.d<1300).sort((a,b)=>a.d-b.d),out=[];
- const add=(k,test,num,fix)=>{const got=new Set;for(const p of P){if(got.size>=num)break;if(!p.n||!test(p))continue;const n=fix?fix(p.n):p.n;if(got.has(n)||out.some(o=>o.n==n))continue;got.add(n);out.push({n,k,d:p.d,q:p.q})}};
- const gates=P.filter(p=>p.s=='subway_entrance');
- add('車站',p=>p.c=='railway'&&/^(station|subway|halt|light_rail|tram_stop)$/.test(p.s),2,n=>/站$/.test(n)?n:n+'站');
+ const t=await load(lat,lng,1250,['poi','transportation_name']),all=(t.poi||[]).filter(f=>f.rings[0]).map(f=>({n:f.pr.name||'',c:f.pr.class,s:f.pr.subclass,q:f.rings[0][0]}));
+ for(const f of t.transportation_name||[])if(f.type==1&&f.pr.class=='motorway'&&/交流道$/.test(f.pr.name||''))all.push({n:f.pr.name,c:'junction',s:'junction',q:f.rings[0][0]});
+ const P=all.map(p=>({...p,d:Math.hypot(...p.q)})).filter(p=>p.d<1300).sort((a,b)=>a.d-b.d),out=[];
+ // k 分類、i 圖示字、num 最多幾個
+ const add=(k,i,test,num,fix)=>{let c=0;for(const p of P){if(c>=num)break;if(!p.n||!test(p))continue;const n=fix?fix(p.n):p.n;if(!n||out.some(o=>o.n==n))continue;c++;out.push({n,k,i,d:p.d,q:p.q})}},gates=P.filter(p=>p.s=='subway_entrance');
+ const st=n=>/站$/.test(n)?n:n+'站';
+ add('交通','捷',p=>p.c=='railway'&&/^(subway|light_rail|tram_stop)$/.test(p.s),4,st);add('交通','車',p=>p.c=='railway'&&/^(station|halt)$/.test(p.s),2,n=>/車站$/.test(n)?n:n.replace(/站$/,'')+'車站');
  out.forEach(o=>{for(const g of gates)if(Math.hypot(g.q[0]-o.q[0],g.q[1]-o.q[1])<260&&g.d<o.d)o.d=g.d});
- add('公車',p=>p.c=='bus',1,n=>'公車站 '+n);add('YouBike',p=>p.s=='bicycle_rental',1,n=>'YouBike '+n.replace(/^YouBike.*?_/,''));
- add('學校',p=>/國小|小學/.test(p.n)&&p.c=='school',1);add('學校',p=>/國中|中學|高中/.test(p.n)&&p.c=='school',1);
- add('公園',p=>p.c=='park'&&/公園|綠地|廣場/.test(p.n),2);add('採買',p=>p.s=='supermarket',2);add('採買',p=>/^(wholesale|mall|marketplace)$/.test(p.s)&&!/超商|鐘錶/.test(p.n),2);add('超商',p=>p.s=='convenience',1);
- add('醫院',p=>p.c=='hospital'&&p.s=='hospital',1);add('圖書館',p=>p.s=='library'&&/圖書館|分館/.test(p.n),1);
- return out.sort((a,b)=>a.d-b.d)}
+ add('交通','預',p=>/站預定地$/.test(p.n),3,n=>'捷運'+n);add('交通','巴',p=>p.s=='bus_station'||/轉運站$/.test(p.n),1);add('交通','國',p=>p.c=='junction',2);add('交通','巴',p=>p.c=='bus'&&p.s=='bus_stop',1,n=>'公車站 '+n);add('交通','單',p=>p.s=='bicycle_rental',1,n=>'YouBike '+n.replace(/^YouBike.*?_/,''));
+ const SC=/國小|小學|國中|中學|高中|高工|高商|家商|工農|大學|學院|實驗學校|雙語/;
+ add('學校','學',p=>p.c=='school'&&p.s!='kindergarten'&&SC.test(p.n),8);add('學校','大',p=>p.c=='college'&&!/校區$|學院$/.test(p.n)||p.c=='college'&&/大學.*校區$/.test(p.n),2);add('學校','幼',p=>p.s=='kindergarten',2);
+ add('圖書館','書',p=>p.s=='library'&&/圖書館|分館|閱覽/.test(p.n)&&!/國小|國中|高中|大學|圖書室|K書/.test(p.n),3,n=>/圖書館/.test(n)?n:'圖書館'+n);
+ add('公園','園',p=>p.c=='park'&&/公園|綠地|廣場|步道/.test(p.n),6);
+ add('採買','買',p=>/^(wholesale|mall|department_store)$/.test(p.s)&&!/超商|鐘錶/.test(p.n),3);add('採買','市',p=>p.s=='marketplace',2);add('採買','超',p=>p.s=='supermarket'&&!/超商/.test(p.n),3);add('採買','商',p=>p.s=='convenience',1);
+ add('醫療','醫',p=>p.c=='hospital'&&p.s=='hospital'&&!/診所/.test(p.n),3);add('醫療','藥',p=>p.c=='pharmacy',1);
+ add('公共設施','運',p=>/運動中心$|游泳池$|網球中心$/.test(p.n),2);add('公共設施','公',p=>p.c=='town_hall'&&/區公所|行政中心|活動中心|親子館/.test(p.n),2);add('公共設施','警',p=>p.c=='police',1);add('公共設施','消',p=>p.c=='fire_station'&&!/義消/.test(p.n),1);add('公共設施','郵',p=>p.c=='post'&&/郵局$/.test(p.n),1);
+ add('地標','景',p=>p.c=='attraction'&&p.s=='attraction'&&!/遺址|復育|特區|戰鬥機/.test(p.n),2);add('地標','館',p=>/^(museum|arts_centre|theatre)$/.test(p.s),2);add('地標','影',p=>p.c=='cinema',1);add('地標','廟',p=>p.c=='place_of_worship'&&/宮$|寺$|廟$|大教堂$/.test(p.n),1);
+ const order=new Map(CATS.map((c,i)=>[c[0],i]));return out.sort((a,b)=>order.get(a.k)-order.get(b.k)||a.d-b.d)}
 
 // 太陽位置（台灣時間）
 const sunAt=(lat,lng,ds,min)=>{const t=Date.parse(ds+'T00:00:00Z')+(min-480)*6e4,n=t/864e5+2440587.5-2451545,L=(280.46+.9856474*n)%360,g=(357.528+.9856003*n)*rad,l=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*rad,e=(23.439-4e-7*n)*rad,ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),dc=Math.asin(Math.sin(e)*Math.sin(l)),H=(((18.697374558+24.06570982441908*n)%24)*15+lng)*rad-ra,p=lat*rad;
@@ -75,4 +85,4 @@ const facePoint=(home,a)=>{const c=innerPoint(home.q),d=[Math.sin(a*rad),Math.co
 const hit=(p,d,a,b)=>{const ex=b[0]-a[0],ey=b[1]-a[1],den=d[0]*ey-d[1]*ex;if(Math.abs(den)<1e-9)return-1;const wx=a[0]-p[0],wy=a[1]-p[1],t=(wx*ey-wy*ex)/den,s=(wx*d[1]-wy*d[0])/den;return t>0&&s>=0&&s<=1?t:-1};
 const blocked=(E,p,z,sun)=>{const dx=Math.sin(sun.az*rad),dy=Math.cos(sun.az*rad),k=Math.tan(sun.alt*rad);for(let i=0;i<E.length;i+=6){const ex=E[i+2]-E[i],ey=E[i+3]-E[i+1],den=dx*ey-dy*ex;if(den>-1e-9&&den<1e-9)continue;const wx=E[i]-p[0],wy=E[i+1]-p[1],t=(wx*ey-wy*ex)/den;if(t<=.5)continue;const s=(wx*dy-wy*dx)/den;if(s>=0&&s<=1&&E[i+4]>z+t*k)return true}return false};
 
-export{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle};
+export{CATS,FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle};

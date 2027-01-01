@@ -1,7 +1,7 @@
-import{suggest,load as loadList,byAddress}from'./search.js?v=5';
-import{compose}from'./compose.js?v=5';
-import{loadGov}from'./gov.js?v=5';
-import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=5';
+import{suggest,load as loadList,byAddress}from'./search.js?v=6';
+import{compose}from'./compose.js?v=6';
+import{loadGov}from'./gov.js?v=6';
+import{CATS,FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=6';
 const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error(s));document.head.append(e)});
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('sunmap:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sunmap:'+k,JSON.stringify(v))}catch{}}};
@@ -88,7 +88,7 @@ async function viewer(st){
   for(const b of real)put(b,0);if(!ghost)put(home,0);else{home.now=home.H}
   for(const[x,y,f,s]of st.h){if(s!=null)continue;if(!ghost&&inside([x,y],home.q)){put(home,f);continue}const l=real.filter(b=>!b.home&&inside([x,y],b.q)).sort((a,b)=>b.H-a.H);if(l[0]){const k=f/base0(l[0]);l.forEach(b=>put(b,Math.max(1,Math.round(base0(b)*k))))}}};heights();
  const yr=ds.slice(0,4);
- try{const{createScene}=await import('./scene.js?v=5');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
+ try{const{createScene}=await import('./scene.js?v=6');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
  catch(e){console.error(e);$('load').textContent='這個瀏覽器開不了 3D 畫面，請改用 Chrome 或 Safari。';return}
  $('load').hidden=true;naming();
  // ---- 各面日照 ----
@@ -109,7 +109,7 @@ async function viewer(st){
  document.querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{ds=e.dataset.d=='today'?today():yr+'-'+e.dataset.d;showDay()});
  $('play').onclick=()=>{if(!playing&&now>=day.s+30)now=day.r-30;play(!playing)};
  // ---- 點大樓、修正樓高 ----
- let spot=null;function pick(b,p){if(b?.home&&!b.syn)b=home;const was=!$('chip').hidden;picked=b;spot=!b&&p&&!st.s&&!was?p:null;$('chip').hidden=!b&&!spot;$('step').hidden=!b||st.s;$('add').hidden=!spot;if(spot)$('ct').textContent='這裡沒有大樓資料';G.build(!b||b.home||st.s?null:b);if(b)chip()}
+ let spot=null;function pick(b,p,item){if(item){focus(item);return}G.focus(null);if(b?.home&&!b.syn)b=home;const was=!$('chip').hidden;picked=b;spot=!b&&p&&!st.s&&!was?p:null;$('chip').hidden=!b&&!spot;$('step').hidden=!b||st.s;$('add').hidden=!spot;if(spot)$('ct').textContent='這裡沒有大樓資料';G.build(!b||b.home||st.s?null:b);if(b)chip()}
  const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('turn').hidden=!picked.syn;$('ct').textContent=picked.syn?(picked.home?`${who}地圖沒有外形，先用方塊代替`+(st.s?'':'，請調整樓層和方向'):`補上的大樓，${n} 層`):picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}${picked.fl||picked.parts?.some(p=>p.fl)?'':'約 '}${n} 層，高 ${Math.round(picked.now)} 公尺`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層，請調整`;$('fl').textContent=n+' 層'};
  const fix=d=>{if(picked.syn){const t=picked.syn;if(t[2]+d<1){if(!picked.home){st.h=st.h.filter(x=>x!=t);picked=null;$('chip').hidden=true}}else t[2]=Math.min(101,t[2]+d);return changed()}const b=picked.home?home:picked,n=Math.max(1,Math.min(101,floors(b)+d)),c=innerPoint(b.q).map(Math.round);st.h=st.h.filter(t=>t.length>3||!inside(t,b.q));st.h.push([...c,n]);changed()};
  $('turn').onclick=()=>{picked.syn[3]=(picked.syn[3]+15)%180;changed()};$('add').onclick=()=>{const t=[...spot,st.u,roadAngle(data.roads,spot)];st.h.push(t);$('chip').hidden=true;syn();pick(data.bs.find(b=>b.syn==t));changed()};
@@ -128,10 +128,15 @@ async function viewer(st){
  const loop=t=>{const dt=Math.min(60,t-last);last=t;if(playing){now+=dt*.036;if(now>=day.s+40)play(false);showTime()}G.frame(spin);requestAnimationFrame(loop)};requestAnimationFrame(loop);window.__ready=true;if(!st.s&&(ghost||!home.known&&!home.fixed))pick(home);
  // ---- 名稱與周邊（晚一點載入）----
  rev.then(r=>{if(!r)return;$('ar').textContent=placeArea(r);const q=[(r.lon-lng)*111320*Math.cos(lat*rad),(r.lat-lat)*110770];if(!st.n&&!st.s){const ad=r.address||{},set=n=>{st.n=n;$('in').value=n;naming();save()};if(inside(q,home.q)){set(placeName(r));if(ad.road&&ad.house_number&&(!r.name||/號$/.test(r.name)))byAddress(ad.suburb||ad.city_district,ad.road+String(ad.house_number).replace(/號$/,'')+'號').then(n=>{if(n&&st.n==placeName(r))set(n)})}}}).catch(()=>{});
- loadNear(lat,lng).then(l=>{const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),mins=d=>Math.max(1,Math.round(d*1.3/80)),far=Math.max(400,...l.map(o=>o.d)),kinds=[...new Set(l.filter(o=>mins(o.d)<=5).map(o=>o.k))];
-  $('nt').textContent=kinds.length?'走路 5 分鐘內有'+kinds.slice(0,4).join('、'):'周邊設施';
-  $('nl').innerHTML=l.length?l.map(o=>`<div class="n"><span>${esc(o.n)}</span><span>${o.d>=1000?(o.d/1000).toFixed(1)+' 公里':Math.max(10,Math.round(o.d/10)*10)+' 公尺'}・約 ${mins(o.d)} 分</span><i style="width:${Math.max(2,o.d/far*100)}%"></i></div>`).join(''):'<p>1.2 公里內沒有找到設施資料。</p>';
-  G.pins(l.filter(o=>o.d>60&&Math.hypot(...o.q)<520&&/車站|學校|公園|採買|醫院/.test(o.k)).slice(0,6))}).catch(e=>{console.error(e);$('nl').innerHTML='<p>周邊設施載不進來，請重新整理。</p>'});
+ const mins=d=>Math.max(1,Math.round(d*1.3/80)),far=d=>d>=1000?(d/1000).toFixed(1)+' 公里':Math.max(10,Math.round(d/10)*10)+' 公尺',color=Object.fromEntries(CATS);
+ loadNear(lat,lng).then(l=>{const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),cats=CATS.filter(c=>l.some(o=>o.k==c[0])),five=[];
+  for(const[k]of cats){const a=l.filter(o=>o.k==k&&mins(o.d)<=5);if(!a.length||/公共|地標/.test(k))continue;five.push(k!='交通'?k:a.some(o=>o.i=='捷')?'捷運站':'公車站')}
+  $('nt').textContent=five.length?'走路 5 分鐘內有'+five.slice(0,5).join('、'):'周邊設施';G.pins(l,color);
+  const show=(k,first)=>{G.filter(k);if(!first){G.focus(null);$('chip').hidden=true}document.querySelectorAll('#cats button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k));document.querySelectorAll('#nl .g').forEach(g=>g.hidden=!!k&&g.dataset.k!=k)};
+  $('cats').innerHTML=`<button data-k="">全部</button>`+cats.map(c=>`<button data-k="${c[0]}"><i style="background:${c[1]}"></i>${c[0]}</button>`).join('');$('cats').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)};
+  $('nl').innerHTML=l.length?cats.map(c=>`<div class="g" data-k="${c[0]}"><h3><i style="background:${c[1]}"></i>${c[0]}</h3>${l.map((o,i)=>o.k==c[0]?`<button class="n" data-i="${i}"><span>${esc(o.n)}</span><span>${far(o.d)}・約 ${mins(o.d)} 分</span></button>`:'').join('')}</div>`).join(''):'<p>1.2 公里內沒有找到設施資料。</p>';
+  $('nl').onclick=e=>{const b=e.target.closest('.n');if(!b)return;focus(l[+b.dataset.i]);$('stage').scrollIntoView({behavior:calm?'auto':'smooth',block:'start'})};show('',true)}).catch(e=>{console.error(e);$('nl').innerHTML='<p>周邊設施載不進來，請重新整理。</p>'});
+ function focus(o){setSpin(false);picked=null;G.build(null);G.focus(o,color[o.k]);$('chip').hidden=false;$('step').hidden=$('add').hidden=true;$('ct').textContent=`${o.n}，直線 ${far(o.d)}，走路約 ${mins(o.d)} 分鐘`+(o.i=='預'?'（規劃中，還沒蓋）':'')}
 }
 addEventListener('hashchange',()=>location.reload());
 const st=readHash();st?viewer(st):picker();

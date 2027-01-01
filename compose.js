@@ -1,5 +1,5 @@
 // 把政府實測大樓和開放街圖合在一起，並決定「主角」是哪幾塊
-import{FLOOR,inside,innerPoint}from'./data.js?v=5';
+import{FLOOR,inside,innerPoint}from'./data.js?v=6';
 const mean=r=>[r.reduce((a,q)=>a+q[0],0)/r.length,r.reduce((a,q)=>a+q[1],0)/r.length];
 const toEdge=(p,q)=>{let m=1e9;for(let i=0,j=q.length-1;i<q.length;j=i++){const a=q[j],b=q[i],vx=b[0]-a[0],vy=b[1]-a[1],s=Math.max(0,Math.min(1,((p[0]-a[0])*vx+(p[1]-a[1])*vy)/(vx*vx+vy*vy||1)));m=Math.min(m,Math.hypot(a[0]+s*vx-p[0],a[1]+s*vy-p[1]))}return m};
 const dist=(p,b)=>inside(p,b.q)?0:toEdge(p,b.q);
