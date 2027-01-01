@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>社區 3D 日照地圖</title>
+<meta name="description" content="點一棟大樓，看它一整天的日出日落、陽光和影子。">
+<meta property="og:title" content="社區 3D 日照地圖"><meta property="og:description" content="點開看這棟樓的日出日落、採光和周邊環境"><meta property="og:image" content="https://autopost-m.github.io/sunmap/og.jpg"><meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='21' cy='11' r='8' fill='%23ffb454'/%3E%3Cpath d='M5 30V12h12v18z' fill='%23ff6a2b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<main id="pick" hidden>
+ <div id="map"></div>
+ <form id="find"><input id="q" type="search" placeholder="社區名稱或地址" aria-label="社區名稱或地址" enterkeyhint="search" autocomplete="off"><button>搜尋</button>
+  <div id="hits" role="status"></div></form>
+ <div id="sheet"><h1>社區 3D 日照地圖</h1><p id="tip">搜尋社區，或直接點地圖上的大樓。</p><div id="recent"></div><button id="go" hidden>看這棟的 3D 日照</button></div>
+</main>
+<main id="view" hidden>
+ <div id="stage"><div id="labels"></div>
+  <div id="head"><h1 id="nm"></h1><p id="ar"></p></div><a id="back" href="./">換一棟</a>
+  <p id="load" role="status">正在載入周邊大樓</p>
+  <div id="chip" hidden><span id="ct"></span><div id="step"><button id="less" aria-label="少一層">−</button><output id="fl">1</output><button id="more" aria-label="多一層">＋</button></div></div>
+  <button id="spin" aria-pressed="true">停止環繞</button></div>
+ <section class="wrap" id="panel">
+  <div class="now"><b id="clock">--:--</b><span id="where"></span></div>
+  <input id="t" type="range" min="270" max="1170" step="1" aria-label="時間">
+  <div class="ends"><span id="rise"></span><span id="set"></span></div>
+  <div class="row"><button id="play">播放一天</button><button data-d="today">今天</button><button data-d="03-21">春分</button><button data-d="06-21">夏至</button><button data-d="09-23">秋分</button><button data-d="12-22">冬至</button><input id="d" type="date" aria-label="選日期"></div>
+ </section>
+ <section id="faces"><div class="wrap"><h2 id="ft"></h2>
+  <label class="flo" for="lv">看第 <output id="lvn"></output> 層</label><input id="lv" type="range" min="1" max="15" step="1">
+  <div id="bars"></div><p id="fnote"></p></div></section>
+ <section class="wrap" id="near"><h2 id="nt">周邊設施</h2><div id="nl"><p>正在找附近的車站、學校和公園</p></div></section>
+ <section id="tool"><div class="wrap"><h2>傳給客戶</h2>
+  <label for="in">顯示名稱</label><input id="in" maxlength="40">
+  <label for="ic">署名，公司、姓名、電話（可不填）</label><input id="ic" maxlength="80">
+  <label for="un">沒有樓高資料的大樓先當作</label><select id="un"><option value="1">1 層</option><option value="4">4 層</option><option value="7">7 層</option><option value="12">12 層</option></select>
+  <p id="fixn"></p>
+  <div class="row"><button id="share" class="hot">分享連結</button><button id="copy">複製連結</button><a id="see" target="_blank" rel="noopener">看客戶版</a></div>
+  <p id="msg" role="status"></p><div id="qr"></div><a id="dl" download="日照地圖QRCode.png">下載 QR Code</a></div></section>
+ <footer class="wrap" id="src"><p id="who"></p><p>距離從大樓量直線；步行時間用直線加三成、每分鐘 80 公尺估算。</p><p>樓高來自圖資或人工修正，米色大樓的樓高是假設值。日出日落以平地計算，沒有算山坡和地勢高低。模擬僅供參考，以現場為準。</p><p>地圖資料 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap 貢獻者</a>、<a href="https://www.openmaptiles.org/">© OpenMapTiles</a>、<a href="https://openfreemap.org">OpenFreeMap</a></p></footer>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>
