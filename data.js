@@ -66,11 +66,11 @@ const sunAt=(lat,lng,ds,min)=>{const t=Date.parse(ds+'T00:00:00Z')+(min-480)*6e4
 const axisOf=q=>{const b=new Float64Array(90);for(let i=0,j=q.length-1;i<q.length;j=i++){const dx=q[i][0]-q[j][0],dy=q[i][1]-q[j][1],a=((Math.atan2(dx,dy)/rad)%90+90)%90;b[Math.round(a)%90]+=Math.hypot(dx,dy)}let m=0,k=0;for(let i=0;i<90;i++){let s=0;for(let d=-3;d<=3;d++)s+=b[(i+d+90)%90];if(s>m){m=s;k=i}}return k};
 
 // 地圖缺的大樓用方塊代替：x、y、樓層、長邊方位
-const boxOf=t=>{const[x,y,f,a]=t,u=[Math.sin(a*rad)*17,Math.cos(a*rad)*17],v=[Math.cos(a*rad)*10,-Math.sin(a*rad)*10],q=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([m,n])=>[x+u[0]*m+v[0]*n,y+u[1]*m+v[1]*n]);return{q,holes:[],h:f*FLOOR,top:f*FLOOR,base:0,known:false,fixed:f,c:[x,y],d:Math.hypot(x,y),A:680,syn:t}};
+const boxOf=t=>{const[x,y,f,a]=t,u=[Math.sin(a*rad)*17,Math.cos(a*rad)*17],v=[Math.cos(a*rad)*10,-Math.sin(a*rad)*10],q=[[1,1],[1,-1],[-1,-1],[-1,1]].map(([m,n])=>[x+u[0]*m+v[0]*n,y+u[1]*m+v[1]*n]);return{q,holes:[],H:f*3.5,f0:f,top:f*3.5,base:0,ge:0,known:false,fixed:f,c:[x,y],d:Math.hypot(x,y),A:680,syn:t}};
 const roadAngle=(roads,p)=>{let m=1e9,k=0;for(const r of roads)for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],vx=b[0]-a[0],vy=b[1]-a[1],s=Math.max(0,Math.min(1,((p[0]-a[0])*vx+(p[1]-a[1])*vy)/(vx*vx+vy*vy||1))),d=Math.hypot(a[0]+s*vx-p[0],a[1]+s*vy-p[1]);if(d<m){m=d;k=Math.atan2(vx,vy)/rad}}return(Math.round(k)+360)%180};
 
 // 某一面、某一層在某方位高度的陽光會不會被擋
-const edgesOf=bs=>{const o=[];for(const b of bs)for(let i=0,j=b.q.length-1;i<b.q.length;j=i++)o.push(b.q[j][0],b.q[j][1],b.q[i][0],b.q[i][1],b.top,b.home?1:0);return Float64Array.from(o)};
+const edgesOf=bs=>{const o=[];for(const b of bs)if(!b.home)for(let i=0,j=b.q.length-1;i<b.q.length;j=i++)o.push(b.q[j][0],b.q[j][1],b.q[i][0],b.q[i][1],b.top,b.home?1:0);return Float64Array.from(o)};
 const facePoint=(home,a)=>{const c=innerPoint(home.q),d=[Math.sin(a*rad),Math.cos(a*rad)];let far=0;for(let i=0,j=home.q.length-1;i<home.q.length;j=i++){const t=hit(c,d,home.q[j],home.q[i]);if(t>far)far=t}return[c[0]+d[0]*(far+1),c[1]+d[1]*(far+1)]};
 const hit=(p,d,a,b)=>{const ex=b[0]-a[0],ey=b[1]-a[1],den=d[0]*ey-d[1]*ex;if(Math.abs(den)<1e-9)return-1;const wx=a[0]-p[0],wy=a[1]-p[1],t=(wx*ey-wy*ex)/den,s=(wx*d[1]-wy*d[0])/den;return t>0&&s>=0&&s<=1?t:-1};
 const blocked=(E,p,z,sun)=>{const dx=Math.sin(sun.az*rad),dy=Math.cos(sun.az*rad),k=Math.tan(sun.alt*rad);for(let i=0;i<E.length;i+=6){const ex=E[i+2]-E[i],ey=E[i+3]-E[i+1],den=dx*ey-dy*ex;if(den>-1e-9&&den<1e-9)continue;const wx=E[i]-p[0],wy=E[i+1]-p[1],t=(wx*ey-wy*ex)/den;if(t<=.5)continue;const s=(wx*dy-wy*dx)/den;if(s>=0&&s<=1&&E[i+4]>z+t*k)return true}return false};

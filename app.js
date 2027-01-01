@@ -1,5 +1,7 @@
-import{PLACES}from'./places.js?v=3';
-import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=3';
+import{PLACES}from'./places.js?v=4';
+import{compose}from'./compose.js?v=4';
+import{loadGov}from'./gov.js?v=4';
+import{FLOOR,rad,inside,innerPoint,loadScene,loadNear,sunAt,axisOf,edgesOf,facePoint,blocked,boxOf,roadAngle}from'./data.js?v=4';
 const $=i=>document.getElementById(i),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const script=s=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=s;e.onload=ok;e.onerror=()=>no(Error(s));document.head.append(e)});
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('sunmap:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('sunmap:'+k,JSON.stringify(v))}catch{}}};
@@ -55,30 +57,32 @@ async function viewer(st){
  let ds=today(),day=dayOf(ds),now=day.s-80,playing=false,spin=!calm,G=null,data,home,picked=null,lv=1,last=0;
  const setSpin=s=>{spin=s;$('spin').textContent=s?'停止環繞':'自動環繞';$('spin').setAttribute('aria-pressed',s)};$('spin').onclick=()=>setSpin(!spin);setSpin(spin);
  const naming=()=>{const n=st.n||'這棟大樓';$('nm').textContent=n;document.title=n+' 3D 日照地圖';G&&G.name(n);$('who').textContent=st.a};naming();
- try{const[d]=await Promise.all([loadScene(lat,lng),script('lib/three.min.js').then(()=>script('lib/OrbitControls.js'))]);data=d}
+ const limit=(p,ms)=>Promise.race([p,wait(ms).then(()=>null)]),rev=osm('reverse',{lat,lon:lng,zoom:18}).catch(()=>null);
+ try{const[d,,g]=await Promise.all([loadScene(lat,lng),script('lib/three.min.js').then(()=>script('lib/OrbitControls.js')),limit(limit(rev,6000).then(r=>{const a=r?.address||{};return loadGov([a.city,a.county,a.state].find(x=>/[縣市]$/.test(x||'')),lat,lng,(i,n)=>$('load').textContent=`正在載入實際樓高 ${Math.round(i/n*100)}%`)}).catch(e=>(console.error(e),null)),30000)]);data=compose(d,g)}
  catch(e){console.error(e);$('load').textContent='地圖資料載不進來，請檢查網路後重新整理。';return}
- const real=data.bs;
+ const real=data.bs;if(data.gov)st.h=st.h.filter(t=>t.length<4||!(data.home&&!t[0]&&!t[1])&&!real.some(b=>b.gov&&inside(t,b.q)));if(data.gov&&data.home?.gov)st.h=st.h.filter(t=>t[0]||t[1]);
  // 點到的位置沒有大樓外形：在原點放一個方塊當主角
  if(!data.home){const z=st.h.find(t=>!t[0]&&!t[1]);if(!z||z.length<4){const f=z?z[2]:st.u;st.h=st.h.filter(t=>t!=z);st.h.unshift([0,0,f,roadAngle(data.roads,[0,0])])}}
  else st.h=st.h.map(t=>t[0]||t[1]||t.length>3?t:[...innerPoint(data.home.q).map(Math.round),t[2]]);
- const ghost=!data.home,syn=()=>{const l=st.h.filter(t=>t.length==4).map(boxOf);if(ghost){const h=l.find(b=>!b.syn[0]&&!b.syn[1]);h.home=true;data.home=home=h}data.bs=[...real,...l];if(picked?.syn)picked=l.find(b=>b.syn==picked.syn)||null};
+ const ghost=!data.home,syn=()=>{const l=st.h.filter(t=>t.length==4).map(boxOf);for(const b of l){b.ge=data.gz(...b.c);b.top=b.ge+b.H;b.base=data.rough?b.ge-8:0}if(ghost){const h=l.find(b=>!b.syn[0]&&!b.syn[1]);h.home=true;data.home=home=h}data.bs=[...real,...l];if(picked?.syn)picked=l.find(b=>b.syn==picked.syn)||null};
  home=data.home;
  // 樓高：修正值 > 圖資 > 假設值
- const heights=()=>{syn();for(const b of real){b.fixed=0;b.top=b.known?b.h:st.u*FLOOR}for(const[x,y,f,s]of st.h)if(s==null)for(const b of real)if(inside([x,y],b.q)){b.fixed=f;b.top=f*FLOOR;b.base=0}
-  for(const b of real)if(b.home&&b!=home){b.top=home.top;b.fixed=home.fixed}};
- const floors=b=>b.fixed||Math.max(1,Math.round(b.top/FLOOR));heights();
+ const plain=b=>b.known?b.H:st.u*3.5,base0=b=>b.f0||st.u,floors=b=>b.fixed||base0(b);
+ const heights=()=>{syn();const put=(b,f)=>{const k=f?f/base0(b):1;for(const p of b.parts||[b]){p.fixed=f?Math.max(1,Math.round(base0(p)*k)):0;p.top=p.ge+plain(p)*k}b.fixed=f||0;b.now=plain(b)*k;if(b.parts)b.top=Math.max(...b.parts.map(p=>p.top))};
+  for(const b of real)put(b,0);if(!ghost)put(home,0);else{home.now=home.H}
+  for(const[x,y,f,s]of st.h){if(s!=null)continue;if(!ghost&&inside([x,y],home.q)){put(home,f);continue}const l=real.filter(b=>!b.home&&inside([x,y],b.q)).sort((a,b)=>b.H-a.H);if(l[0]){const k=f/base0(l[0]);l.forEach(b=>put(b,Math.max(1,Math.round(base0(b)*k))))}}};heights();
  const yr=ds.slice(0,4);
- try{const{createScene}=await import('./scene.js?v=3');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
+ try{const{createScene}=await import('./scene.js?v=4');G=createScene({stage:$('stage'),labels:$('labels'),data,lat,lng,year:yr,dayOf,onPick:pick});G.build();G.view()}
  catch(e){console.error(e);$('load').textContent='這個瀏覽器開不了 3D 畫面，請改用 Chrome 或 Safari。';return}
  $('load').hidden=true;naming();
  // ---- 各面日照 ----
  let faces;const pc=m=>(m-270)/9;let E,FP;
  const shade=()=>{const ax=home.syn?home.syn[3]:axisOf(home.q);faces=[0,90,180,270].map(a=>(ax+a)%360);E=edgesOf(data.bs);FP=faces.map(a=>facePoint(home,a));const n=floors(home);$('lv').max=n;$('lv').disabled=n<2;lv=Math.min(lv,n)};
- const drawFaces=()=>{const z=(lv-.5)*FLOOR,rows=faces.map((a,i)=>{const on=[],off=[];let A=null,B=null,sum=0;for(let m=day.r;m<=day.s+4;m+=4){const q=sunAt(lat,lng,ds,Math.min(m,day.s)),f=m<=day.s&&Math.cos((q.az-a)*rad)>.02&&q.alt>-.8,b=f&&blocked(E,FP[i],z,{az:q.az,alt:Math.max(.05,q.alt)}),L=f&&!b;if(L)sum+=4;if(L&&A==null)A=m;if(!L&&A!=null){on.push([A,Math.min(m,day.s)]);A=null}if(b&&B==null)B=m;if(!b&&B!=null){off.push([B,Math.min(m,day.s)]);B=null}}return{a,on,off,sum}}),top=rows.slice().sort((x,y)=>y.sum-x.sum)[0],face=a=>dir(Math.round(a/45)*45)+'面',seg=(w,c)=>w.map(s=>`<i class="${c}" style="left:${pc(s[0])}%;width:${pc(s[1])-pc(s[0])}%"></i>`).join('');
+ const drawFaces=()=>{const z=(lv-.5)*home.now/floors(home),rows=faces.map((a,i)=>{const on=[],off=[];let A=null,B=null,sum=0;for(let m=day.r;m<=day.s+4;m+=4){const q=sunAt(lat,lng,ds,Math.min(m,day.s)),f=m<=day.s&&Math.cos((q.az-a)*rad)>.02&&q.alt>-.8,b=f&&blocked(E,FP[i],z,{az:q.az,alt:Math.max(.05,q.alt)}),L=f&&!b;if(L)sum+=4;if(L&&A==null)A=m;if(!L&&A!=null){on.push([A,Math.min(m,day.s)]);A=null}if(b&&B==null)B=m;if(!b&&B!=null){off.push([B,Math.min(m,day.s)]);B=null}}return{a,on,off,sum}}),top=rows.slice().sort((x,y)=>y.sum-x.sum)[0],face=a=>dir(Math.round(a/45)*45)+'面',seg=(w,c)=>w.map(s=>`<i class="${c}" style="left:${pc(s[0])}%;width:${pc(s[1])-pc(s[0])}%"></i>`).join('');
   $('lv').value=lv;$('lvn').textContent=lv;$('ft').textContent=top.sum?`${face(top.a)}曬得最久，這天約 ${(top.sum/60).toFixed(1)} 小時`:'這一層這天四面都曬不到';
   const txt=w=>{const l=w.filter(s=>s[1]-s[0]>=8);return l.length>3?`${hm(l[0][0])} 到 ${hm(l.at(-1)[1])} 之間斷續`:l.map(s=>hm(s[0])+' 到 '+hm(s[1])).join('、')};
   $('bars').innerHTML=rows.map(r=>`<div class="f"><strong>${face(r.a)}</strong><div class="bar">${seg(r.off,'off')}${seg(r.on,'')}<u></u></div><small>${txt(r.on)||(r.off.length?'太陽被旁邊大樓擋住':'這天曬不到')}</small></div>`).join('');
-  const un=data.bs.filter(b=>!b.known&&!b.fixed).length;$('fnote').textContent=(ghost?'地圖沒有這棟的外形，畫面先用方塊代替，實際形狀和朝向可能不同。':'')+`橘色曬得到，灰色是被大樓擋住。周邊 ${data.bs.length} 棟裡有 ${un} 棟沒有樓高資料，先當作 ${st.u} 層，時間可能有誤差。`;marks()};
+  const un=data.bs.filter(b=>!b.known&&!b.fixed).length;$('un').hidden=$('unl').hidden=!un&&!ghost;$('hs').textContent=(data.gov?`樓高來自${data.gov}的三維建物資料，加上人工修正。`:'樓高來自開放地圖和人工修正。')+(un?'米色大樓沒有樓高資料，用假設值。':'')+(data.rough?'地面高低有算進去，':'地面以平地計算，')+'沒有算山的遮擋。模擬僅供參考，以現場為準。';$('fnote').textContent=(ghost?'地圖沒有這棟的外形，畫面先用方塊代替，實際形狀和朝向可能不同。':'')+'橘色曬得到，灰色是被大樓擋住。'+(data.gov?`樓高用${data.gov}的測量資料。`:'')+(un?`周邊有 ${un} 棟沒有樓高資料，先當作 ${st.u} 層，時間可能有誤差。`:'');marks()};
  const marks=()=>document.querySelectorAll('.bar u').forEach(u=>u.style.left=pc(now)+'%');
  $('lv').oninput=e=>{lv=+e.target.value;drawFaces()};
  // ---- 時間 ----
@@ -89,8 +93,8 @@ async function viewer(st){
  document.querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{ds=e.dataset.d=='today'?today():yr+'-'+e.dataset.d;showDay()});
  $('play').onclick=()=>{if(!playing&&now>=day.s+30)now=day.r-30;play(!playing)};
  // ---- 點大樓、修正樓高 ----
- let spot=null;function pick(b,p){const was=!$('chip').hidden;picked=b;spot=!b&&p&&!st.s&&!was?p:null;$('chip').hidden=!b&&!spot;$('step').hidden=!b||st.s;$('add').hidden=!spot;if(spot)$('ct').textContent='這裡沒有大樓資料';G.build(!b||b.home||st.s?null:b);if(b)chip()}
- const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('turn').hidden=!picked.syn;$('ct').textContent=picked.syn?(picked.home?`${who}地圖沒有外形，先用方塊代替`+(st.s?'':'，請調整樓層和方向'):`補上的大樓，${n} 層`):picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}約 ${n} 層`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層，請調整`;$('fl').textContent=n+' 層'};
+ let spot=null;function pick(b,p){if(b?.home&&!b.syn)b=home;const was=!$('chip').hidden;picked=b;spot=!b&&p&&!st.s&&!was?p:null;$('chip').hidden=!b&&!spot;$('step').hidden=!b||st.s;$('add').hidden=!spot;if(spot)$('ct').textContent='這裡沒有大樓資料';G.build(!b||b.home||st.s?null:b);if(b)chip()}
+ const chip=()=>{const n=floors(picked),who=picked.home?(st.n||'這棟')+'，':'';$('turn').hidden=!picked.syn;$('ct').textContent=picked.syn?(picked.home?`${who}地圖沒有外形，先用方塊代替`+(st.s?'':'，請調整樓層和方向'):`補上的大樓，${n} 層`):picked.fixed?`${who}已修正為 ${n} 層`:picked.known?`${who}${picked.fl||picked.parts?.some(p=>p.fl)?'':'約 '}${n} 層，高 ${Math.round(picked.now)} 公尺`:st.s?`${who}沒有樓高資料`:`${who}沒有樓高資料，先當 ${n} 層，請調整`;$('fl').textContent=n+' 層'};
  const fix=d=>{if(picked.syn){const t=picked.syn;if(t[2]+d<1){if(!picked.home){st.h=st.h.filter(x=>x!=t);picked=null;$('chip').hidden=true}}else t[2]=Math.min(101,t[2]+d);return changed()}const b=picked.home?home:picked,n=Math.max(1,Math.min(101,floors(b)+d)),c=innerPoint(b.q).map(Math.round);st.h=st.h.filter(t=>t.length>3||!inside(t,b.q));st.h.push([...c,n]);changed()};
  $('turn').onclick=()=>{picked.syn[3]=(picked.syn[3]+15)%180;changed()};$('add').onclick=()=>{const t=[...spot,st.u,roadAngle(data.roads,spot)];st.h.push(t);$('chip').hidden=true;syn();pick(data.bs.find(b=>b.syn==t));changed()};
  $('less').onclick=()=>fix(-1);$('more').onclick=()=>fix(1);
@@ -107,7 +111,7 @@ async function viewer(st){
  shade();lv=Math.ceil(floors(home)/2);showDay();if(!st.s)save();
  const loop=t=>{const dt=Math.min(60,t-last);last=t;if(playing){now+=dt*.036;if(now>=day.s+40)play(false);showTime()}G.frame(spin);requestAnimationFrame(loop)};requestAnimationFrame(loop);window.__ready=true;if(!st.s&&(ghost||!home.known&&!home.fixed))pick(home);
  // ---- 名稱與周邊（晚一點載入）----
- osm('reverse',{lat,lon:lng,zoom:18}).then(r=>{$('ar').textContent=placeArea(r);const q=[(r.lon-lng)*111320*Math.cos(lat*rad),(r.lat-lat)*110770];if(!st.n&&!st.s){st.n=inside(q,home.q)?placeName(r):'';$('in').value=st.n;naming();save()}}).catch(()=>{});
+ rev.then(r=>{if(!r)return;$('ar').textContent=placeArea(r);const q=[(r.lon-lng)*111320*Math.cos(lat*rad),(r.lat-lat)*110770];if(!st.n&&!st.s){st.n=inside(q,home.q)?placeName(r):'';$('in').value=st.n;naming();save()}}).catch(()=>{});
  loadNear(lat,lng).then(l=>{const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),mins=d=>Math.max(1,Math.round(d*1.3/80)),far=Math.max(400,...l.map(o=>o.d)),kinds=[...new Set(l.filter(o=>mins(o.d)<=5).map(o=>o.k))];
   $('nt').textContent=kinds.length?'走路 5 分鐘內有'+kinds.slice(0,4).join('、'):'周邊設施';
   $('nl').innerHTML=l.length?l.map(o=>`<div class="n"><span>${esc(o.n)}</span><span>${o.d>=1000?(o.d/1000).toFixed(1)+' 公里':Math.max(10,Math.round(o.d/10)*10)+' 公尺'}・約 ${mins(o.d)} 分</span><i style="width:${Math.max(2,o.d/far*100)}%"></i></div>`).join(''):'<p>1.2 公里內沒有找到設施資料。</p>';

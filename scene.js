@@ -1,5 +1,5 @@
 // 3D 場景
-import{rad,sunAt}from'./data.js?v=3';
+import{rad,sunAt}from'./data.js?v=4';
 const T=window.THREE,DOME=300;
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),css=a=>`rgb(${a.map(Math.round)})`,clamp=v=>Math.max(0,Math.min(1,v));
 const SKY=[[-14,[8,18,38],[24,42,74]],[-5,[30,44,92],[190,104,110]],[1,[74,104,160],[255,160,96]],[10,[104,166,214],[255,214,170]],[28,[72,156,214],[196,230,244]],[90,[58,146,212],[190,228,246]]];
@@ -12,6 +12,7 @@ export function createScene({stage,labels,data,lat,lng,year,dayOf,onPick}){
  K.enableDamping=true;K.enablePan=false;K.minDistance=90;K.maxDistance=1100;K.maxPolarAngle=86*rad;K.autoRotateSpeed=.9;
  const hc=data.home.c,TX=hc[0],TZ=-hc[1];K.target.set(TX,22,TZ);
  // 地面貼圖
+ let ground;
  {const N=2048,cv=document.createElement('canvas');cv.width=cv.height=N;const c=cv.getContext('2d'),k=N/1200,P=q=>[(q[0]+600)*k,(600-q[1])*k],line=p=>{c.beginPath();p.forEach((q,i)=>c[i?'lineTo':'moveTo'](...P(q)))};
   c.fillStyle='#dcdcd2';c.fillRect(0,0,N,N);
   for(const g of data.green){line(g.q);c.closePath();c.fillStyle=/school|univ|coll/.test(g.c)?'#e6cfa8':g.c=='pitch'?'#d9a983':'#a5c884';c.fill()}
@@ -20,7 +21,8 @@ export function createScene({stage,labels,data,lat,lng,year,dayOf,onPick}){
   for(const pass of[0,1])for(const r of rs){line(r.p);c.lineWidth=(W[r.w]+(pass?0:2.5))*k;c.strokeStyle=pass?(r.w>2?'#8d979d':'#a4adb1'):'#f6f5ef';c.stroke()}
   c.globalCompositeOperation='destination-in';const g=c.createRadialGradient(N/2,N/2,N*.34,N/2,N/2,N*.495);g.addColorStop(0,'#000');g.addColorStop(1,'#0000');c.fillStyle=g;c.fillRect(0,0,N,N);
   const t=new T.CanvasTexture(cv);t.encoding=T.sRGBEncoding;t.anisotropy=R.capabilities.getMaxAnisotropy();
-  const m=new T.Mesh(new T.PlaneGeometry(1200,1200),new T.MeshLambertMaterial({map:t,transparent:true}));m.rotation.x=-Math.PI/2;m.receiveShadow=true;m.renderOrder=-1;S.add(m)}
+  const pg=new T.PlaneGeometry(1200,1200,data.rough?60:1,data.rough?60:1);if(data.rough){const a=pg.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,data.gz(a.getX(i),a.getY(i)));pg.computeVertexNormals()}
+  const m=ground=new T.Mesh(pg,new T.MeshLambertMaterial({map:t,transparent:true}));m.rotation.x=-Math.PI/2;m.receiveShadow=true;m.renderOrder=-1;S.add(m)}
  // 材質
  const win=(wall,glass,lit)=>{const a=document.createElement('canvas');a.width=a.height=256;const b=a.getContext('2d');b.fillStyle=wall;b.fillRect(0,0,256,256);let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;for(let y=0;y<8;y++)for(let x=0;x<8;x++){b.fillStyle=lit&&rnd()>.42?'#000':glass;b.fillRect(x*32+6,y*32+8,20,16)}const t=new T.CanvasTexture(a);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(1/30,1/29.3);if(!lit)t.encoding=T.sRGBEncoding;return t};
  const lit=win('#000','#ffd28a',true),wall=(a,b)=>new T.MeshLambertMaterial({map:win(a,b),emissive:0xffffff,emissiveMap:lit,emissiveIntensity:0}),flat=c=>new T.MeshLambertMaterial({color:c});
@@ -33,7 +35,7 @@ export function createScene({stage,labels,data,lat,lng,year,dayOf,onPick}){
   for(const k in G){const o=G[k],g=new T.BufferGeometry,cat=l=>{const n=l.reduce((a,x)=>a+x.length,0),r=new Float32Array(n);let i=0;for(const x of l){r.set(x,i);i+=x.length}return r};g.setAttribute('position',new T.BufferAttribute(cat(o.p),3));g.setAttribute('normal',new T.BufferAttribute(cat(o.n),3));g.setAttribute('uv',new T.BufferAttribute(cat(o.u),2));const m=new T.Mesh(g,M[k]);m.castShadow=m.receiveShadow=true;m.userData.ids=o.ids;S.add(m);meshes.push(m)}
   R.shadowMap.needsUpdate=true};
  // 高架路
- {const deck=new T.MeshLambertMaterial({color:0x9aa4a9}),box=new T.BoxGeometry(1,1.2,13);for(const r of data.roads)if(r.b)for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),n=Math.ceil(L/40);for(let j=0;j<n;j++){const x=a[0]+dx*(j+.5)/n,y=a[1]+dy*(j+.5)/n;if(Math.hypot(x,y)>470)continue;const m=new T.Mesh(box,deck);m.scale.x=L/n+1;m.position.set(x,9,-y);m.rotation.y=Math.atan2(dy,dx);m.castShadow=m.receiveShadow=true;S.add(m)}}}
+ {const deck=new T.MeshLambertMaterial({color:0x9aa4a9}),box=new T.BoxGeometry(1,1.2,13);for(const r of data.roads)if(r.b)for(let i=1;i<r.p.length;i++){const a=r.p[i-1],b=r.p[i],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),n=Math.ceil(L/40);for(let j=0;j<n;j++){const x=a[0]+dx*(j+.5)/n,y=a[1]+dy*(j+.5)/n;if(Math.hypot(x,y)>470)continue;const m=new T.Mesh(box,deck);m.scale.x=L/n+1;m.position.set(x,9+data.gz(x,y),-y);m.rotation.y=Math.atan2(dy,dx);m.castShadow=m.receiveShadow=true;S.add(m)}}}
  // 光與太陽
  const sun=new T.DirectionalLight(0xffffff,1),hemi=new T.HemisphereLight(0xffffff,0xcfc6b4,.6);sun.castShadow=true;const ms=innerWidth>900?4096:2048;sun.shadow.mapSize.set(ms,ms);Object.assign(sun.shadow.camera,{left:-440,right:440,top:440,bottom:-440,near:50,far:2000});sun.shadow.bias=-.0006;sun.shadow.normalBias=.6;S.add(sun,sun.target,hemi);
  const at=(q,r=DOME)=>dir3(q,r).add(new T.Vector3(TX,0,TZ));
@@ -47,7 +49,7 @@ export function createScene({stage,labels,data,lat,lng,year,dayOf,onPick}){
  const label=(t,cl,v)=>{const e=document.createElement('span');e.className=cl;e.textContent=t;labels.append(e);const o={e,v};measure(o);LB.push(o);return o};
  const homeL=label('','home',new T.Vector3),ev=[label('','ev',new T.Vector3),label('','ev',new T.Vector3)];
  [['北',0],['東',90],['南',180],['西',270]].forEach(([t,a])=>label(t,'dir',at({az:a,alt:0},400)));
- data.roadNames.forEach(r=>label(r.n,'road',new T.Vector3(r.q[0],4,-r.q[1])));
+ data.roadNames.forEach(r=>label(r.n,'road',new T.Vector3(r.q[0],4+data.gz(...r.q),-r.q[1])));
  let W=0,H=0;const v=new T.Vector3;
  const size=()=>{W=stage.clientWidth;H=stage.clientHeight;R.setSize(W,H);C.aspect=W/H;C.fov=W<H?54:42;C.updateProjectionMatrix();LB.forEach(measure)};
  const ro=new ResizeObserver(size);ro.observe(stage);size();
@@ -56,9 +58,9 @@ export function createScene({stage,labels,data,lat,lng,year,dayOf,onPick}){
  const view=()=>{let best=[1e9,30];for(let a=0;a<360;a+=15){const x=Math.sin(a*rad),y=Math.cos(a*rad);let bad=Math.abs(((a-30+540)%360)-180)/60;for(const b of data.bs){if(b.home)continue;const dx=b.c[0]-hc[0],dy=b.c[1]-hc[1],t=dx*x+dy*y,s=Math.abs(dx*y-dy*x);if(t>0&&t<320&&s<45)bad+=Math.max(0,b.top-8-t*.34)/18}if(bad<best[0])best=[bad,a]}const a=best[1]*rad,tall=Math.max(0,data.home.top-60);C.position.set(TX+Math.sin(a)*(585+tall),225+tall,TZ-Math.cos(a)*(585+tall));K.target.y=Math.min(60,data.home.top*.4)};
  // 點選大樓
  const rc=new T.Raycaster;let dn;R.domElement.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);
- R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>6)return;const b=stage.getBoundingClientRect();rc.setFromCamera(new T.Vector2((e.clientX-b.left)/W*2-1,1-(e.clientY-b.top)/H*2),C);const h=rc.intersectObjects(meshes)[0];let got=null;if(h){let f=h.faceIndex;for(const[n,x]of h.object.userData.ids){if(f<n){got=x;break}f-=n}}let gp=null;if(!got){const g=new T.Vector3;if(rc.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),g)&&Math.hypot(g.x,g.z)<420)gp=[Math.round(g.x),Math.round(-g.z)]}onPick(got,gp)});
+ R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>6)return;const b=stage.getBoundingClientRect();rc.setFromCamera(new T.Vector2((e.clientX-b.left)/W*2-1,1-(e.clientY-b.top)/H*2),C);const h=rc.intersectObjects(meshes)[0];let got=null;if(h){let f=h.faceIndex;for(const[n,x]of h.object.userData.ids){if(f<n){got=x;break}f-=n}}let gp=null;if(!got){const g=rc.intersectObject(ground)[0]?.point;if(g&&Math.hypot(g.x,g.z)<420)gp=[Math.round(g.x),Math.round(-g.z)]}onPick(got,gp)});
  return{build(p){picked=p||null;build();homeL.v.set(TX,data.home.top+12,TZ)},view,
-  pins(list){list.forEach(p=>label(p.n.replace(/^(公車站|YouBike) /,''),'pin',new T.Vector3(p.q[0],20,-p.q[1])))},
+  pins(list){list.forEach(p=>label(p.n.replace(/^(公車站|YouBike) /,''),'pin',new T.Vector3(p.q[0],20+data.gz(...p.q),-p.q[1])))},
   name(n){homeL.e.textContent=n;measure(homeL)},
   day(ds,day,hm){if(arc){S.remove(arc);arc.geometry.dispose()}arc=new T.Mesh(new T.TubeGeometry(curve(ds),80,.9,6),arcM);S.add(arc);[[day.r,'日出 '],[day.s,'日落 ']].forEach(([m,t],i)=>{const q=sunAt(lat,lng,ds,m);q.alt=3;ev[i].v.copy(at(q));ev[i].e.textContent=t+hm(m);measure(ev[i])})},
   time(q){const up=q.alt>-.8,a=Math.max(q.alt,1.2),s=clamp((q.alt+1)/12),d=clamp((q.alt+9)/18);sun.position.copy(dir3({az:q.az,alt:a},1000));sun.intensity=up?.25+.4*s:0;sun.color.setRGB(1,.62+.36*s,.36+.56*s);hemi.intensity=.2+d*(.55-.27*Math.sin(a*rad));hemi.color.setRGB(.5+.48*d,.6+.38*d,.95+.05*d);
